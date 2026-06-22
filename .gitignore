@@ -1,0 +1,8 @@
+# dependências / build
+node_modules/
+# vercel
+.vercel/
+# macOS
+.DS_Store
+# logs e temporários
+*.log
