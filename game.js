@@ -429,22 +429,43 @@
     else { const m = sol.path[sol.step - 1]; stepInfo.textContent = `Lance ${sol.step}/${total}: ${coord(m.from)} → ${coord(m.to)}`; }
   }
 
-  function solNext() {
-    if (sol.step >= sol.path.length) return;
-    if (busy) return;
-    busy = true;
-    const m = sol.path[sol.step];
-    // garante consistência do estado antes de animar
+  // cadência do modo AUTOMÁTICO (tempo entre o início de cada lance)
+  const AUTOPLAY_MS = 2000;
+
+  // executa um lance da solução (com animação); false se já está no fim
+  function solStepForward() {
+    if (sol.step >= sol.path.length) return false;
     if (state !== sol.states[sol.step]) snapTo(sol.states[sol.step]);
-    animateMove(m);
+    animateMove(sol.path[sol.step]);
     sol.step++;
     updateStats();
     updateSolUI();
-    setTimeout(() => { busy = false; if (sol && sol.playing) { if (sol.step < sol.path.length) solNext(); else stopPlay(); } }, sol.playing ? 300 : 300);
+    return true;
+  }
+
+  // avanço MANUAL (botão "Próximo"): imediato, sem espera de 2s
+  function solNext() {
+    if (busy || !sol) return;
+    stopPlay();              // qualquer toque manual pausa o automático
+    busy = true;
+    solStepForward();
+    setTimeout(() => { busy = false; }, 300); // libera logo após a animação
+  }
+
+  // tique do modo AUTOMÁTICO: um lance agora, próximo daqui a AUTOPLAY_MS
+  function autoTick() {
+    if (!sol || !sol.playing) return;
+    if (sol.step >= sol.path.length) { stopPlay(); return; }
+    solStepForward();
+    if (sol.step >= sol.path.length) {
+      sol.timer = setTimeout(() => { if (sol) stopPlay(); }, 700); // pausa final
+    } else {
+      sol.timer = setTimeout(autoTick, AUTOPLAY_MS);
+    }
   }
 
   function solPrev() {
-    if (sol.step === 0 || busy) return;
+    if (!sol || sol.step === 0 || busy) return;
     stopPlay();
     sol.step--;
     snapTo(sol.states[sol.step]);
@@ -455,12 +476,15 @@
   function togglePlay() {
     if (!sol) return;
     if (sol.playing) { stopPlay(); return; }
-    if (sol.step >= sol.path.length) { snapTo(sol.states[0]); sol.step = 0; }
+    if (sol.step >= sol.path.length) { snapTo(sol.states[0]); sol.step = 0; updateStats(); }
     sol.playing = true;
     updateSolUI();
-    solNext();
+    autoTick();              // primeiro lance imediato, depois a cada 2s
   }
-  function stopPlay() { if (sol) { sol.playing = false; } updateSolUI(); }
+  function stopPlay() {
+    if (sol) { sol.playing = false; if (sol.timer) { clearTimeout(sol.timer); sol.timer = null; } }
+    updateSolUI();
+  }
 
   function takeOver() {
     if (!sol) return;
@@ -520,7 +544,7 @@
   $('btn-hint').addEventListener('click', doHint);
   $('btn-solve').addEventListener('click', doSolve);
   $('btn-solve-start').addEventListener('click', solveFromStart);
-  $('sb-next').addEventListener('click', () => { stopPlay(); solNext(); });
+  $('sb-next').addEventListener('click', () => solNext());
   $('sb-prev').addEventListener('click', solPrev);
   $('sb-play').addEventListener('click', togglePlay);
   $('sb-takeover').addEventListener('click', takeOver);
